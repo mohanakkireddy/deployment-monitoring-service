@@ -1,0 +1,58 @@
+# Example workflow for other repositories in your organization
+# Copy this to your repo's .github/workflows/ directory
+#
+# This workflow:
+# 1. Runs your deployment
+# 2. If it fails, notifies the monitoring service
+#
+# Prerequisites:
+# - Add MONITORING_SERVICE_URL as an organization secret
+#   (Settings > Secrets and variables > Actions > Organization secrets)
+
+name: Deploy with Monitoring
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # Your actual deployment job
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      
+      - name: Install dependencies
+        run: npm ci
+      
+      - name: Build
+        run: npm run build
+      
+      - name: Deploy
+        run: |
+          # Your deployment commands here
+          echo "Deploying..."
+          # ./deploy.sh
+  
+  # Failure notification job - only runs if deploy fails
+  notify-on-failure:
+    needs: deploy
+    if: failure()
+    uses: mohanakkireddy/deployment-monitoring-service/.github/workflows/deployment-monitor.yml@main
+    with:
+      repo: ${{ github.repository }}
+      run_id: ${{ github.run_id }}
+      workflow_name: ${{ github.workflow }}
+      branch: ${{ github.ref_name }}
+      pr_number: ${{ github.event.pull_request.number || '' }}
+    secrets:
+      MONITORING_SERVICE_URL: ${{ secrets.MONITORING_SERVICE_URL }}
+

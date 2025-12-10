@@ -1,0 +1,19 @@
+# FastAPI and server
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+python-multipart==0.0.17
+
+# HTTP client
+httpx==0.28.1
+aiohttp==3.11.10
+
+# Azure OpenAI
+openai==1.57.2
+
+# Environment and configuration
+python-dotenv==1.0.1
+pydantic-settings==2.6.1
+
+# Logging
+structlog==24.4.0
+

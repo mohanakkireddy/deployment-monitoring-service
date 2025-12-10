@@ -1,0 +1,116 @@
+# Reusable workflow for monitoring deployment failures
+# Other repos in the organization can call this workflow
+#
+# Usage in other repos:
+# ```yaml
+# jobs:
+#   deploy:
+#     runs-on: ubuntu-latest
+#     steps:
+#       - name: Deploy
+#         run: ./deploy.sh
+#
+#   notify-on-failure:
+#     needs: deploy
+#     if: failure()
+#     uses: YOUR_ORG/deployment-monitoring-service/.github/workflows/deployment-monitor.yml@main
+#     with:
+#       repo: ${{ github.repository }}
+#       run_id: ${{ github.run_id }}
+#       workflow_name: ${{ github.workflow }}
+#       branch: ${{ github.ref_name }}
+#       pr_number: ${{ github.event.pull_request.number }}
+#     secrets:
+#       MONITORING_SERVICE_URL: ${{ secrets.MONITORING_SERVICE_URL }}
+# ```
+
+name: Deployment Failure Monitor
+
+on:
+  workflow_call:
+    inputs:
+      repo:
+        description: 'Repository in format owner/repo'
+        required: true
+        type: string
+      run_id:
+        description: 'The workflow run ID that failed'
+        required: true
+        type: string
+      workflow_name:
+        description: 'Name of the workflow that failed'
+        required: true
+        type: string
+      branch:
+        description: 'Branch name'
+        required: true
+        type: string
+      pr_number:
+        description: 'Pull request number (if applicable)'
+        required: false
+        type: string
+        default: ''
+    secrets:
+      MONITORING_SERVICE_URL:
+        description: 'URL of the deployment monitoring service'
+        required: true
+      GH_TOKEN:
+        description: 'GitHub token for API access (usually secrets.GITHUB_TOKEN)'
+        required: false
+
+jobs:
+  notify-failure:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Parse repository
+        id: parse
+        run: |
+          REPO="${{ inputs.repo }}"
+          OWNER="${REPO%%/*}"
+          REPO_NAME="${REPO##*/}"
+          echo "owner=$OWNER" >> $GITHUB_OUTPUT
+          echo "repo_name=$REPO_NAME" >> $GITHUB_OUTPUT
+
+      - name: Send failure notification
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
+        run: |
+          PR_NUMBER="${{ inputs.pr_number }}"
+          
+          # Build JSON payload (token included for API access)
+          if [ -n "$PR_NUMBER" ]; then
+            PAYLOAD=$(cat <<EOF
+          {
+            "owner": "${{ steps.parse.outputs.owner }}",
+            "repo": "${{ steps.parse.outputs.repo_name }}",
+            "run_id": ${{ inputs.run_id }},
+            "workflow_name": "${{ inputs.workflow_name }}",
+            "branch": "${{ inputs.branch }}",
+            "pr_number": $PR_NUMBER,
+            "triggered_by": "${{ github.actor }}",
+            "github_token": "$GH_TOKEN"
+          }
+          EOF
+          )
+          else
+            PAYLOAD=$(cat <<EOF
+          {
+            "owner": "${{ steps.parse.outputs.owner }}",
+            "repo": "${{ steps.parse.outputs.repo_name }}",
+            "run_id": ${{ inputs.run_id }},
+            "workflow_name": "${{ inputs.workflow_name }}",
+            "branch": "${{ inputs.branch }}",
+            "triggered_by": "${{ github.actor }}",
+            "github_token": "$GH_TOKEN"
+          }
+          EOF
+          )
+          fi
+          
+          echo "Sending failure notification..."
+          
+          curl -X POST \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" \
+            "${{ secrets.MONITORING_SERVICE_URL }}/webhook/deployment-failure"
+

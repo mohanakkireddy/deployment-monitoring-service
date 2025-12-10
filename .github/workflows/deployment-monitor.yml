@@ -39,6 +39,7 @@ jobs:
           
           curl -X POST \
             -H "Content-Type: application/json" \
+            -H "ngrok-skip-browser-warning: true" \
             -d '{
               "owner": "${{ steps.parse.outputs.owner }}",
               "repo": "${{ steps.parse.outputs.repo_name }}",
@@ -50,3 +51,4 @@ jobs:
             "$SERVICE_URL/webhook/deployment-failure"
           
           echo "Notification sent!"
+
